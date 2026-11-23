@@ -1,7 +1,7 @@
 /* ============ SETTINGS: edit these in one place ============ */
 const CONFIG = {
   // WhatsApp number: country code + number, digits only (e.g. 919876543210). Replace the placeholder below.
-  whatsappNumber: "91XXXXXXXXXX",
+  whatsappNumber: "918078210420",
   currencySymbol: "₹",      // shown before every price
   phoneDisplay: "",         // optional, e.g. "+91 98765 43210"
   email: "",                // optional
