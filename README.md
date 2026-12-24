@@ -2,7 +2,7 @@
 
 The existing public product catalogue keeps its current HTML/CSS design and WhatsApp enquiry flow. When Supabase is configured, it reads active products from PostgreSQL and listens for live product changes. Without Supabase environment variables it continues to read the existing `products.json`, so the catalogue can still be previewed during setup.
 
-The admin is a React + Vite application styled with Tailwind CSS. It is built as static files for Cloudflare Pages; there is no custom backend server. Supabase provides PostgreSQL, authentication, and image storage.
+The admin is a React + Vite application styled with Tailwind CSS. It builds to static files deployed as Cloudflare Worker assets; there is no custom backend server. Supabase provides PostgreSQL, authentication, and image storage.
 
 ## Existing product data and photos
 
@@ -27,7 +27,7 @@ The existing `images/` folder is deployed with the site, so migrated image paths
 4. Run `npm run dev`; Vite prints the local URL. `/` is the public catalogue and `/admin.html` is the admin login.
 5. Run checks with `npm test` and build with `npm run build`.
 
-Never put a Supabase service-role/secret key in `.env`, frontend code, or Cloudflare Pages. The anon/publishable key is intentionally public; RLS is the security boundary.
+Never put a Supabase service-role/secret key in `.env`, frontend code, or Cloudflare configuration. The anon/publishable key is intentionally public; RLS is the security boundary.
 
 ## Supabase setup
 
@@ -68,29 +68,30 @@ Open `/admin.html` and sign in with the invited admin account:
 
 Product images can be JPG/JPEG, PNG, or WebP up to 8 MB. The browser resizes large images to at most 1600 px and converts them to WebP before upload. Old Storage images are removed after a successful replacement/deletion; if cleanup fails, the UI reports the warning.
 
-## Cloudflare Pages deployment
+## Cloudflare deployment
 
-1. Push the project to a Git repository and import it in **Cloudflare Dashboard → Workers & Pages → Create → Pages → Connect to Git**.
+The repository is configured for the Cloudflare **Workers Builds** flow shown in the project settings, with a fixed `npx wrangler deploy` command. `wrangler.jsonc` declares `./dist` as a static-assets directory, so Wrangler deploys the Vite output instead of looking for a Worker script.
+
+1. Connect the repository in **Cloudflare Dashboard → Workers & Pages**. Use the existing project name `kma-agencies` (or update `name` in `wrangler.jsonc` to match the actual Worker name).
 2. Configure:
    - Build command: `npm run build`
-   - Build output directory: `dist`
    - Root directory: `/` (repository root)
-3. The checked-in `wrangler.jsonc` sets the Pages output directory and the Supabase project URL for the default and preview Wrangler environments. Confirm its `name` matches your existing Cloudflare Pages project before deploying with Wrangler.
-4. In Pages **Build settings → Environment variables**, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for both Production and Preview builds. Vite embeds `VITE_*` values during the build; Wrangler `vars` alone do not supply build-time values to this static frontend. These are public frontend settings. Do not add the service-role key.
-5. Deploy. Visit the Pages URL and `/admin.html`. If the environment values change, trigger a new build because Vite embeds `VITE_*` values in the static bundle.
-6. Configure the Supabase Auth site's URL configuration with the deployed Pages URL and any local development URL used for sign-in redirects.
+   - Deploy command: `npx wrangler deploy`
+3. In Workers Builds **Environment variables**, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for production and preview builds. Vite embeds `VITE_*` values during the build; Wrangler runtime `vars` do not supply build-time values to this static frontend. These are public frontend settings. Do not add the service-role key.
+4. Deploy. Visit the Worker URL and `/admin.html`. If the environment values change, trigger a new build because Vite embeds `VITE_*` values in the static bundle.
+5. Configure the Supabase Auth site's URL configuration with the deployed Worker URL and any local development URL used for sign-in redirects.
 
-Cloudflare Pages serves static assets. Supabase Auth/Database/Storage are accessed directly by the browser, so there is no continuously running backend or VPS.
+The checked-in Wrangler `vars` set the Supabase project URL for the default environment; `env.preview.vars` provides the preview-environment value when deployed with the `preview` Wrangler environment. Supabase Auth/Database/Storage are accessed directly by the browser, so there is no continuously running backend or VPS.
 
 ## Free-tier limits
 
 Free quotas and terms can change; check the provider pages before launch:
 
 - **Supabase Free:** currently includes 500 MB database, 1 GB file storage, 5 GB egress and 5 GB cached egress, and 50,000 monthly active users. Free projects may be paused after one week of inactivity. The old local images remain Cloudflare Pages files and do not consume Supabase Storage until uploaded/replaced there. New admin image uploads consume the 1 GB storage quota.
-- **Cloudflare Pages Free:** currently allows 500 builds/month, one build at a time, up to 20,000 files per site, and 25 MiB per individual static asset.
+- **Cloudflare Workers Free:** static assets are deployed from `dist`; Worker runtime limits and build quotas depend on your Cloudflare plan. Check the current [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) and [Workers Builds limits](https://developers.cloudflare.com/workers/ci-cd/builds/limits/) before launch.
 - This setup uses no paid API. If product images/traffic/database usage exceed free quotas, the provider may require cleanup, reduced usage, or a paid plan.
 
-Current limits: [Supabase pricing](https://supabase.com/pricing) · [Cloudflare Pages limits](https://developers.cloudflare.com/pages/platform/limits/).
+Current limits: [Supabase pricing](https://supabase.com/pricing) · [Cloudflare Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/).
 
 ## Existing catalogue settings
 
