@@ -75,9 +75,10 @@ Product images can be JPG/JPEG, PNG, or WebP up to 8 MB. The browser resizes lar
    - Build command: `npm run build`
    - Build output directory: `dist`
    - Root directory: `/` (repository root)
-3. In the Pages project settings, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for the Production environment (and Preview if required). These are public frontend settings, not secrets. Do not add the service-role key.
-4. Deploy. Visit the Pages URL and `/admin.html`. If the environment values change, trigger a new build because Vite embeds `VITE_*` values in the static bundle.
-5. Configure the Supabase Auth site's URL configuration with the deployed Pages URL and any local development URL used for sign-in redirects.
+3. The checked-in `wrangler.jsonc` sets the Pages output directory and the Supabase project URL for the default and preview Wrangler environments. Confirm its `name` matches your existing Cloudflare Pages project before deploying with Wrangler.
+4. In Pages **Build settings → Environment variables**, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for both Production and Preview builds. Vite embeds `VITE_*` values during the build; Wrangler `vars` alone do not supply build-time values to this static frontend. These are public frontend settings. Do not add the service-role key.
+5. Deploy. Visit the Pages URL and `/admin.html`. If the environment values change, trigger a new build because Vite embeds `VITE_*` values in the static bundle.
+6. Configure the Supabase Auth site's URL configuration with the deployed Pages URL and any local development URL used for sign-in redirects.
 
 Cloudflare Pages serves static assets. Supabase Auth/Database/Storage are accessed directly by the browser, so there is no continuously running backend or VPS.
 
