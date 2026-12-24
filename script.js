@@ -1,4 +1,6 @@
 /* ============ SETTINGS: edit these in one place ============ */
+import { supabase, supabaseConfigured } from "./src/lib/supabase.js";
+
 const CONFIG = {
   // WhatsApp number: country code + number, digits only (e.g. 919876543210). Replace the placeholder below.
   whatsappNumber: "918078210420",
@@ -18,6 +20,29 @@ const money = n => CONFIG.currencySymbol + Number(n).toLocaleString("en-IN");
 const waLink = text => "https://wa.me/" + CONFIG.whatsappNumber + (text ? "?text=" + encodeURIComponent(text) : "");
 const enquiry = p => `Hello KMA Agencies, I am interested in the product: ${p.name}. Please provide more details.`;
 
+async function loadLiveProducts() {
+  const { data, error } = await supabase
+    .from("products")
+    .select("id, product_code, product_name, category, brand, description, price, image_url, is_active, featured")
+    .eq("is_active", true)
+    .order("product_name");
+  if (error) throw error;
+  products = data.map(p => ({
+    id: p.id,
+    code: p.product_code,
+    name: p.product_name,
+    category: p.category,
+    brand: p.brand,
+    description: p.description,
+    price: p.price,
+    image: p.image_url,
+    featured: p.featured
+  }));
+  buildChips();
+  $("featuredGrid").replaceChildren(...products.filter(p => p.featured).map(card));
+  render();
+}
+
 function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -29,14 +54,21 @@ function card(p) {
   const c = el("article", "card");
   const pic = el("div", "pic");
   const img = document.createElement("img");
-  img.src = p.image ? "images/" + p.image : CONFIG.placeholderImage;
+  img.src = p.image
+    ? (/^(https?:|data:|blob:)/i.test(p.image) || p.image.startsWith("/")
+      ? p.image
+      : "images/" + p.image)
+    : CONFIG.placeholderImage;
   img.alt = p.name;
   img.width = 400; img.height = 400;
   img.loading = "lazy"; img.decoding = "async";
   img.onerror = () => { img.onerror = null; img.src = CONFIG.placeholderImage; };
   pic.appendChild(img);
   const body = el("div", "body");
-  body.appendChild(el("h3", "", p.name.toLowerCase()));
+  const sizeMatch = p.name.match(/\s+(\d+(?:\.\d+)?\s*(?:LTR|MMx\d+M|MM|CM|M|KG|G|ML)|\d+")$/i);
+  const productName = sizeMatch ? p.name.slice(0, sizeMatch.index) : p.name;
+  body.appendChild(el("h3", "", productName.toLowerCase()));
+  if (sizeMatch) body.appendChild(el("span", "size", sizeMatch[1].toUpperCase()));
   const meta = [p.code && "Code: " + p.code, p.brand].filter(Boolean).join(" | ");
   if (meta) body.appendChild(el("p", "meta", meta));
   if (p.description) body.appendChild(el("p", "desc", p.description));
@@ -108,12 +140,18 @@ async function init() {
   $("year").textContent = new Date().getFullYear();
   buildContact();
   try {
-    const res = await fetch(CONFIG.productsFile);
-    if (!res.ok) throw new Error(res.status);
-    products = await res.json();
+    if (supabaseConfigured) {
+      await loadLiveProducts();
+    } else {
+      const res = await fetch(CONFIG.productsFile);
+      if (!res.ok) throw new Error(`Could not load products.json (${res.status}).`);
+      products = await res.json();
+    }
   } catch (e) {
     $("grid").replaceChildren(el("p", "empty",
-      "Products could not be loaded. If you opened index.html directly from your computer, run a local server instead (see README), or view the published website."));
+      supabaseConfigured
+        ? "Live catalogue data could not be loaded. Please try again later."
+        : "Products could not be loaded. If you opened index.html directly from your computer, run a local server instead (see README), or view the published website."));
     return;
   }
   buildChips();
@@ -124,5 +162,35 @@ async function init() {
   $("clear").addEventListener("click", clearAll);
   $("emptyClear").addEventListener("click", clearAll);
   render();
+  if (supabaseConfigured) {
+    let refreshTimer;
+    supabase.channel("public-product-catalogue")
+      .on("postgres_changes", { event: "*", schema: "public", table: "products" }, () => {
+        window.clearTimeout(refreshTimer);
+        refreshTimer = window.setTimeout(() => {
+          loadLiveProducts().catch(error => {
+            $("count").textContent = "Live updates are temporarily unavailable. Refresh to retry.";
+            console.error("Could not refresh live catalogue products:", error);
+          });
+        }, 250);
+      })
+      .subscribe(status => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          $("count").textContent = "Live updates are reconnecting; catalogue refreshes periodically.";
+          console.error("Supabase catalogue realtime status:", status);
+        }
+      });
+    window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        loadLiveProducts().catch(error => {
+          $("count").textContent = "Live catalogue refresh failed. Refresh to retry.";
+          console.error("Could not refresh catalogue:", error);
+        });
+      }
+    }, 60000);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") loadLiveProducts().catch(error => console.error("Could not refresh catalogue:", error));
+    });
+  }
 }
 init();

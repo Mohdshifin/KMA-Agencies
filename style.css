@@ -12,7 +12,9 @@ img{max-width:100%;display:block}
 
 .site-header{position:sticky;top:0;z-index:50;background:#fff;border-bottom:4px solid var(--amber)}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px}
-.brand{flex-shrink:0}.brand img{height:40px;width:auto;aspect-ratio:3/1}
+.brand{display:flex;align-items:baseline;gap:7px;flex-shrink:0;color:var(--navy);text-decoration:none}
+.brand-kma{font:700 2rem/.9 "Barlow Condensed",sans-serif;letter-spacing:.04em}
+.brand-agencies{font-size:.88rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
 nav{display:flex;gap:4px}
 nav a{padding:8px 10px;color:var(--navy);text-decoration:none;font-weight:600;border-radius:6px}
 nav a:hover{background:var(--soft)}
@@ -51,7 +53,8 @@ nav a:hover{background:var(--soft)}
 .card .pic{aspect-ratio:1/1;background:var(--soft)}
 .card .pic img{width:100%;height:100%;object-fit:contain}
 .card .body{display:flex;flex-direction:column;gap:4px;padding:12px;flex:1}
-.card h3{font-size:1.2rem;font-weight:600;color:var(--ink);text-transform:capitalize;letter-spacing:.2px}
+.card h3{font-size:1.35rem;line-height:1.12;font-weight:700;color:var(--ink);text-transform:capitalize;letter-spacing:.2px}
+.size{align-self:flex-start;margin-top:3px;padding:2px 8px;border:1px solid #C9D7E5;border-radius:999px;background:var(--soft);color:var(--navy);font-size:.9rem;font-weight:700;line-height:1.4}
 .meta{margin:0;font-size:.85rem;color:var(--muted)}
 .desc{margin:0;font-size:.9rem;color:var(--muted)}
 .price{margin:auto 0 0;padding-top:6px;font:700 1.5rem "Barlow Condensed",sans-serif;color:var(--navy)}
@@ -68,6 +71,6 @@ nav a:hover{background:var(--soft)}
 .site-footer{background:var(--navy-d);color:#B9C9DB;padding:16px 0;font-size:.9rem}
 .site-footer p{margin:0}
 
-@media(min-width:640px){.grid{grid-template-columns:repeat(3,1fr);gap:16px}.controls{grid-template-columns:1fr 200px auto}.hero{padding:64px 0 68px}.brand img{height:46px}}
+@media(min-width:640px){.grid{grid-template-columns:repeat(3,1fr);gap:16px}.controls{grid-template-columns:1fr 200px auto}.hero{padding:64px 0 68px}.brand-kma{font-size:2.25rem}}
 @media(min-width:960px){.grid{grid-template-columns:repeat(4,1fr)}.chips{flex-wrap:wrap;overflow:visible}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

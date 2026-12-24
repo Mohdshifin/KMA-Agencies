@@ -1,96 +1,106 @@
-# KMA Agencies – Product Catalogue
+# KMA Agencies catalogue and admin panel
 
-A free, static product catalogue (HTML + CSS + JavaScript). No server, database or paid service needed.
+The existing public product catalogue keeps its current HTML/CSS design and WhatsApp enquiry flow. When Supabase is configured, it reads active products from PostgreSQL and listens for live product changes. Without Supabase environment variables it continues to read the existing `products.json`, so the catalogue can still be previewed during setup.
 
-## Files
+The admin is a React + Vite application styled with Tailwind CSS. It is built as static files for Cloudflare Pages; there is no custom backend server. Supabase provides PostgreSQL, authentication, and image storage.
 
-| File | Purpose |
-|---|---|
-| `index.html`, `style.css`, `script.js` | The website |
-| `products.json` | **All product data** (138 products) |
-| `images/` | Product photos, plus `logo.png` and `placeholder.png` |
-| `assets/favicon.png` | Browser tab icon |
-| `update_images.py` | Optional helper that links photos to products |
+## Existing product data and photos
 
-## 1. First: set your WhatsApp number and contact details
+The checked-in `products.json` contains 138 products and 38 existing image mappings. Apply the two SQL files in `supabase/migrations/` in numeric order:
 
-Open `script.js`. The settings are at the very top:
+1. `202612240001_admin_catalogue.sql` creates the tables, constraints, price-history trigger, RLS policies, Storage bucket, and public product realtime publication.
+2. `202612240002_seed_existing_products.sql` imports all 138 existing names, prices, categories, featured flags, and mapped image paths. Products with no legacy SKU receive a stable `KMA-<old product id>` code (for example `KMA-STOOL-HONDA`), so CSV updates have a unique identifier.
+
+The existing `images/` folder is deployed with the site, so migrated image paths continue to work without re-uploading. Admin-uploaded/replaced images are stored in Supabase Storage. The seed uses `ON CONFLICT DO NOTHING`; it will not duplicate products if run again.
+
+## Local development
+
+1. Install Node.js 20.19+ or 22.12+.
+2. Install dependencies: `npm install`.
+3. Copy `.env.example` to `.env` and set the Supabase project URL and **publishable/anon key**:
+
+   ```dotenv
+   VITE_SUPABASE_URL=https://YOUR-PROJECT.supabase.co
+   VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY
+   ```
+
+4. Run `npm run dev`; Vite prints the local URL. `/` is the public catalogue and `/admin.html` is the admin login.
+5. Run checks with `npm test` and build with `npm run build`.
+
+Never put a Supabase service-role/secret key in `.env`, frontend code, or Cloudflare Pages. The anon/publishable key is intentionally public; RLS is the security boundary.
+
+## Supabase setup
+
+1. Create a Supabase project on the Free plan.
+2. In the project SQL Editor, run `supabase/migrations/202612240001_admin_catalogue.sql`, then `supabase/migrations/202612240002_seed_existing_products.sql`.
+   - The first migration creates a public `product-images` bucket (8 MB maximum upload, JPG/PNG/WebP). Images are publicly readable for the catalogue; only listed admins can upload, replace, or remove them.
+   - The SQL also enables product-table changes for Supabase Realtime. If you manage database publication settings separately, ensure `public.products` remains in `supabase_realtime`.
+3. In **Authentication → Settings**, disable public sign-ups. There is deliberately no registration form in this site.
+4. In **Authentication → Users**, invite the administrator's email address. After the user is created, copy its UUID and run this in the SQL Editor:
+
+   ```sql
+   insert into public.admin_users (user_id)
+   values ('AUTH_USER_UUID')
+   on conflict (user_id) do nothing;
+   ```
+
+   Only users inserted into `admin_users` can manage products. Keep the SQL Editor/project owner credentials private. To add another administrator, invite that person and insert their Auth user UUID the same way.
+5. Set local `.env` variables as shown above. The public site and admin use only the anon/publishable key; database policies enforce access.
+
+### Security model
+
+- Visitors (including signed-in non-admin users) can select **active** products only.
+- Admin membership is provisioned outside the public app; RLS controls all product mutations and private admin/history reads.
+- Price changes are recorded by a database trigger. The authenticated frontend has no insert/update/delete permission on `price_history`.
+- Bulk price import calls a single transactional database function. It validates identifiers/prices and changes only prices, so partial imports, duplicate products, or changes to product names/images are avoided.
+- Product prices must be non-negative and have at most two decimal places. Product codes are unique without regard to letter case.
+- Product image URLs are public because catalogue visitors need to display them; upload/delete remains admin-only.
+
+## Admin features
+
+Open `/admin.html` and sign in with the invited admin account:
+
+- Dashboard counts, recently updated products, product search, status filters, and pagination.
+- Add/edit/delete products, including status, SKU, category, brand, description, price, featured flag, and images.
+- Price management table with inline edits. A saved price is reflected on the public catalogue through Supabase Realtime without a source edit or redeployment.
+- CSV download and preview. Keep the `product_code` and `price` columns; edit only prices. Invalid/unknown SKUs, duplicate rows, negative prices, and malformed prices are reported and the import is not applied until the complete preview is valid. Cancel is available before applying.
+- Paginated price history showing every recorded timestamp, old/new price, product, and admin user ID.
+
+Product images can be JPG/JPEG, PNG, or WebP up to 8 MB. The browser resizes large images to at most 1600 px and converts them to WebP before upload. Old Storage images are removed after a successful replacement/deletion; if cleanup fails, the UI reports the warning.
+
+## Cloudflare Pages deployment
+
+1. Push the project to a Git repository and import it in **Cloudflare Dashboard → Workers & Pages → Create → Pages → Connect to Git**.
+2. Configure:
+   - Build command: `npm run build`
+   - Build output directory: `dist`
+   - Root directory: `/` (repository root)
+3. In the Pages project settings, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for the Production environment (and Preview if required). These are public frontend settings, not secrets. Do not add the service-role key.
+4. Deploy. Visit the Pages URL and `/admin.html`. If the environment values change, trigger a new build because Vite embeds `VITE_*` values in the static bundle.
+5. Configure the Supabase Auth site's URL configuration with the deployed Pages URL and any local development URL used for sign-in redirects.
+
+Cloudflare Pages serves static assets. Supabase Auth/Database/Storage are accessed directly by the browser, so there is no continuously running backend or VPS.
+
+## Free-tier limits
+
+Free quotas and terms can change; check the provider pages before launch:
+
+- **Supabase Free:** currently includes 500 MB database, 1 GB file storage, 5 GB egress and 5 GB cached egress, and 50,000 monthly active users. Free projects may be paused after one week of inactivity. The old local images remain Cloudflare Pages files and do not consume Supabase Storage until uploaded/replaced there. New admin image uploads consume the 1 GB storage quota.
+- **Cloudflare Pages Free:** currently allows 500 builds/month, one build at a time, up to 20,000 files per site, and 25 MiB per individual static asset.
+- This setup uses no paid API. If product images/traffic/database usage exceed free quotas, the provider may require cleanup, reduced usage, or a paid plan.
+
+Current limits: [Supabase pricing](https://supabase.com/pricing) · [Cloudflare Pages limits](https://developers.cloudflare.com/pages/platform/limits/).
+
+## Existing catalogue settings
+
+The WhatsApp contact number and optional contact details remain in the `CONFIG` object at the top of `script.js`:
 
 ```js
-whatsappNumber: "91XXXXXXXXXX",   // replace with your number: country code + number, digits only
+whatsappNumber: "918078210420",
 currencySymbol: "₹",
-phoneDisplay: "", email: "", address: ""   // optional; shown in the Contact section if filled
+phoneDisplay: "",
+email: "",
+address: ""
 ```
 
-Example: for 98765 43210 in India use `"919876543210"`. Until you do this, WhatsApp buttons will not reach you.
-
-## 2. Managing products (`products.json`)
-
-Each product looks like this:
-
-```json
-{
-  "id": "stool-honda",
-  "name": "STOOL HONDA",
-  "price": 434,
-  "code": "",
-  "category": "Stools",
-  "brand": "",
-  "description": "",
-  "image": "",
-  "featured": false
-}
-```
-
-- **Edit a price or name:** change `"price"` (numbers only, no symbol, e.g. `434` or `434.50`) or `"name"`.
-- **Add a product:** copy one whole `{ ... }` block, paste it after another block (put a comma between blocks), and change the values. Give it a unique `id` (lowercase letters, numbers and hyphens).
-- **Delete a product:** remove its whole `{ ... }` block (and make sure no comma is left after the last block).
-- **Categories:** type the same `"category"` text on products that belong together. New categories appear automatically as filter buttons.
-- **Featured products:** set `"featured": true` to show a product in the Featured section.
-- Blank fields (`""`) are simply hidden on the website.
-
-Tip: after editing, paste the file into https://jsonlint.com to check for typing mistakes. A missing comma or quote will stop the products from loading.
-
-## 3. Product images
-
-1. Put photos in the `images/` folder. JPG, JPEG, PNG and WebP all work.
-2. Name each photo after the product `id`, e.g. `stool-honda.jpg`. Square photos around 600×600 pixels and under 150 KB give the fastest loading.
-3. Link the photo to the product, either:
-   - **Manually:** set `"image": "stool-honda.jpg"` in `products.json`, or
-   - **Automatically:** run `python update_images.py` in the project folder (needs Python); it fills in every matching image.
-
-Products with no photo show `images/placeholder.png`. No internet product pictures are used.
-
-## 4. Preview on your computer
-
-Browsers block `products.json` when you double-click `index.html`. Instead, open a terminal in the project folder and run:
-
-```
-python -m http.server 8000
-```
-
-Then visit http://localhost:8000. (Not needed once published.)
-
-## 5. Publish free on GitHub Pages
-
-1. Create a free account at https://github.com.
-2. Click **+ → New repository**. Name it, for example, `kma-agencies`. Choose **Public** and click **Create repository**.
-3. On the new repository page click **uploading an existing file**. Drag in **everything inside the project folder** (`index.html`, `style.css`, `script.js`, `products.json`, `README.md`, and the `images` and `assets` folders). Click **Commit changes**.
-4. Go to **Settings → Pages**. Under **Build and deployment**, set **Source: Deploy from a branch**, **Branch: main**, folder **/ (root)**, then **Save**.
-5. Wait 1 to 2 minutes and refresh. Your free URL appears at the top: `https://YOUR-USERNAME.github.io/kma-agencies/`.
-
-### Updating the live site
-
-1. Open your repository, click the file (e.g. `products.json`), then the pencil (✎) icon to edit prices directly in the browser.
-2. Click **Commit changes**. The site updates in about a minute.
-3. For new photos: open the `images` folder, click **Add file → Upload files**, drop them in, and commit. Then set each `"image"` name in `products.json`.
-
-If you do not see a change, refresh with Ctrl+F5.
-
-## 6. Data notes (please review)
-
-- Your list had **no product codes, brands or descriptions**, so these are blank.
-- Prices are exactly as in your list (whole numbers). No currency symbol was given; `₹` is added on screen and can be changed in `script.js`.
-- **Categories were derived from the first word of each product name** (e.g. "STOOL" → Stools). Edit freely.
-- Product names are kept exactly as supplied, including likely spelling variations (e.g. "AGRICUTURAL", "DOPHIN", "SAMRT", "SHOWEL", "HYDROPHONIC", "LILLY").
-- Six products are marked **featured** as an initial pick. Change them as you like.
+`products.json` and `images/` are retained as the offline/fallback catalogue and as the source for the initial migration. After Supabase is configured, manage live products and prices from the admin panel rather than editing the JSON.
